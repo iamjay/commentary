@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Commentary</title>
+<!--csp-->
+<link rel="stylesheet" href="commentary.css">
+</head>
+<body>
+<nav id="bar" hidden>
+  <select id="chapters" aria-label="Chapter"></select>
+  <label><input type="checkbox" id="follow" checked> Follow</label>
+  <button id="smaller" title="Smaller text" aria-label="Smaller text">A−</button>
+  <button id="larger" title="Larger text" aria-label="Larger text">A+</button>
+</nav>
+<main id="book"></main>
+<script src="vendor/markdown-it.min.js"></script>
+<script src="commentary.js"></script>
+</body>
+</html>

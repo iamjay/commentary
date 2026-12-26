@@ -1,0 +1,49 @@
+<idea-plugin>
+   <id>io.github.iamjay.commentary</id>
+   <name>Commentary</name>
+   <vendor>Pathompong Puengrostham</vendor>
+   <description><![CDATA[
+      Read a commentary beside the code it explains, in the manner of John Lions'
+      <i>Commentary on UNIX</i>. The commentary is a JSON file, usually written by Claude Code.
+      The source stays in the normal editor, so navigation, search and debugging all work.
+   ]]></description>
+
+   <depends>com.intellij.modules.platform</depends>
+   <depends>com.intellij.modules.jcef</depends>
+
+   <extensions defaultExtensionNs="com.intellij">
+      <toolWindow id="Commentary" anchor="left" icon="/icons/commentary.svg" canCloseContents="false"
+                  factoryClass="io.github.iamjay.commentary.CommentaryToolWindowFactory"/>
+      <postStartupActivity implementation="io.github.iamjay.commentary.CommentaryStartup"/>
+      <notificationGroup id="Commentary" displayType="BALLOON"/>
+   </extensions>
+
+   <actions>
+      <group id="Commentary.Menu" text="Commentary" popup="true">
+         <add-to-group group-id="ToolsMenu" anchor="last"/>
+         <action id="Commentary.Open" class="io.github.iamjay.commentary.OpenAction"
+                 text="Open Commentary…" description="Choose a commentary file to read"/>
+         <separator/>
+         <action id="Commentary.Next" class="io.github.iamjay.commentary.NextAction"
+                 text="Next Entry" description="Go to the next entry of the commentary"
+                 icon="AllIcons.Actions.NextOccurence">
+            <keyboard-shortcut keymap="$default" first-keystroke="control alt shift CLOSE_BRACKET"/>
+         </action>
+         <action id="Commentary.Previous" class="io.github.iamjay.commentary.PreviousAction"
+                 text="Previous Entry" description="Go to the previous entry of the commentary"
+                 icon="AllIcons.Actions.PreviousOccurence">
+            <keyboard-shortcut keymap="$default" first-keystroke="control alt shift OPEN_BRACKET"/>
+         </action>
+         <action id="Commentary.Back" class="io.github.iamjay.commentary.BackAction"
+                 text="Back to Current Entry" description="Return to the source of the entry being read"
+                 icon="AllIcons.General.Locate">
+            <keyboard-shortcut keymap="$default" first-keystroke="control alt shift BACK_SLASH"/>
+         </action>
+      </group>
+      <action id="Commentary.OpenFile" class="io.github.iamjay.commentary.OpenFileAction"
+              text="Open as Commentary">
+         <add-to-group group-id="ProjectViewPopupMenu" anchor="last"/>
+         <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+      </action>
+   </actions>
+</idea-plugin>

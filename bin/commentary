@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""Check commentary files, and record where their entries are. See FORMAT.md."""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+FORMAT = "commentary/1"
+ID = re.compile(r"^[A-Za-z0-9_-]+$")
+COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
+LINK = re.compile(r"\]\(\s*<?((?:code:|#)[^)\s>]*)")
+CODE = re.compile(r"^code:([A-Za-z0-9_-]+):(\d+)(?:-(\d+))?$")
+REQUIRED = {
+    "text": ["markdown"],
+    "entry": ["id", "file", "lines", "markdown"],
+    "note": ["title", "markdown"],
+    "lanes": [],
+    "timeline": ["title", "events"],
+    "steps": ["tracks"],
+    "question": ["question", "markdown"],
+}
+
+
+class Failure(Exception):
+    pass
+
+
+# ---- reading -------------------------------------------------------------------------
+
+def load(path):
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    except OSError as e:
+        raise Failure(f"cannot read {path}: {e.strerror}")
+    except json.JSONDecodeError as e:
+        raise Failure(f"{path}:{e.lineno}: not valid JSON: {e.msg}")
+    if not isinstance(doc, dict):
+        raise Failure(f"{path}: the top level must be an object")
+    return doc
+
+
+def git(root, *args):
+    return subprocess.run(["git", "-C", str(root), *args], capture_output=True)
+
+
+def repo_root(path, given=None):
+    if given:
+        return Path(given).resolve()
+    for start in (Path(path).resolve().parent, Path.cwd()):
+        found = git(start, "rev-parse", "--show-toplevel")
+        if found.returncode == 0:
+            return Path(found.stdout.decode().strip())
+    raise Failure("not inside a git repository; pass --root")
+
+
+class Sources:
+    """Source lines by file key, at the document's commit or in the working tree."""
+
+    def __init__(self, doc, root):
+        self.root, self.commit, self.cache = root, doc.get("commit"), {}
+        self.files = doc.get("files") if isinstance(doc.get("files"), dict) else {}
+
+    def lines(self, key):
+        if key not in self.cache:
+            self.cache[key] = self._read(self.files[key])
+        return self.cache[key]
+
+    def _read(self, path):
+        if self.commit:
+            shown = git(self.root, "show", f"{self.commit}:{path}")
+            data = shown.stdout if shown.returncode == 0 else None
+        else:
+            try:
+                data = (self.root / path).read_bytes()
+            except OSError:
+                data = None
+        if data is None:
+            return None
+        return re.split(r"\r\n|\r|\n", data.decode("utf-8", errors="replace"))
+
+
+# ---- walking -------------------------------------------------------------------------
+
+def as_list(value):
+    return value if isinstance(value, list) else []
+
+
+def chapters(doc):
+    for p, part in enumerate(as_list(doc.get("parts"))):
+        for c, chapter in enumerate(as_list(part.get("chapters")) if isinstance(part, dict) else []):
+            if isinstance(chapter, dict):
+                yield f"parts[{p}].chapters[{c}]", chapter
+
+
+def blocks(doc):
+    for where, chapter in chapters(doc):
+        for b, block in enumerate(as_list(chapter.get("blocks"))):
+            if isinstance(block, dict):
+                yield f"{where}.blocks[{b}]", block
+
+
+def entries(doc):
+    return [(w, b) for w, b in blocks(doc) if b.get("type") == "entry"]
+
+
+def prose(value):
+    """Every Markdown string in the document."""
+    if isinstance(value, dict):
+        for key, inner in value.items():
+            if key in ("markdown", "intro", "subtitle", "description") and isinstance(inner, str):
+                yield inner
+            elif key == "facts" and isinstance(inner, dict):
+                yield from (v for v in inner.values() if isinstance(v, str))
+            else:
+                yield from prose(inner)
+    elif isinstance(value, list):
+        for inner in value:
+            yield from prose(inner)
+
+
+def range_of(value):
+    ok = (isinstance(value, list) and len(value) == 2
+          and all(type(n) is int for n in value) and 1 <= value[0] <= value[1])
+    return tuple(value) if ok else None
+
+
+# ---- checking ------------------------------------------------------------------------
+
+def check(doc, sources):
+    errors, warnings = [], []
+    if doc.get("format") != FORMAT:
+        errors.append(f'format must be "{FORMAT}"')
+    if not isinstance(doc.get("title"), str):
+        errors.append("title is missing")
+    if not isinstance(doc.get("files"), dict):
+        errors.append("files is missing")
+    if not isinstance(doc.get("parts"), list):
+        errors.append("parts is missing")
+    if doc.get("commit") is not None:
+        if not isinstance(doc["commit"], str) or not COMMIT.match(doc["commit"]):
+            errors.append("commit must be 7 to 40 hex digits")
+            sources.commit = None
+        elif git(sources.root, "cat-file", "-e", doc["commit"] + "^{commit}").returncode:
+            errors.append(f'commit {doc["commit"]} is not in {sources.root}')
+            return errors, warnings
+
+    for key, path in sources.files.items():
+        if not ID.match(key):
+            errors.append(f"files.{key}: keys may only hold letters, digits, _ and -")
+        if not isinstance(path, str) or path.startswith(("/", "\\")) or ".." in path.split("/"):
+            errors.append(f"files.{key}: must be a path relative to the repository root")
+        elif sources.lines(key) is None:
+            at = f' at {sources.commit}' if sources.commit else ""
+            errors.append(f"files.{key}: {path} does not exist{at}")
+
+    def in_range(where, key, span):
+        if key not in sources.files:
+            errors.append(f'{where}: file "{key}" is not listed in files')
+            return None
+        lines = sources.cache.get(key)
+        if lines is not None and span[1] > len(lines):
+            errors.append(f"{where}: {key} has only {len(lines)} lines, not {span[1]}")
+            return None
+        return lines
+
+    ids, lanes = {}, {l.get("id") for l in as_list(doc.get("lanes")) if isinstance(l, dict)}
+
+    def claim(where, value):
+        if not isinstance(value, str) or not ID.match(value):
+            errors.append(f"{where}: id is missing or has characters other than letters, digits, _ and -")
+        elif value in ids:
+            errors.append(f'{where}: id "{value}" is already used at {ids[value]}')
+        else:
+            ids[value] = where
+
+    for where, chapter in chapters(doc):
+        claim(where, chapter.get("id"))
+        if not isinstance(chapter.get("title"), str):
+            errors.append(f"{where}: title is missing")
+        if not isinstance(chapter.get("blocks"), list):
+            errors.append(f"{where}: blocks is missing")
+
+    for where, block in blocks(doc):
+        kind = block.get("type")
+        if kind not in REQUIRED:
+            warnings.append(f'{where}: unknown block type "{kind}"')
+            continue
+        missing = [f for f in REQUIRED[kind] if f not in block]
+        if missing:
+            errors.append(f'{where} ({kind}): missing {", ".join(missing)}')
+        if kind == "entry" and not missing:
+            claim(where, block["id"])
+            span = range_of(block["lines"])
+            label = f'{where} ({block["id"]})'
+            if not span:
+                errors.append(f"{label}: lines must be [first, last], counted from 1")
+                continue
+            lines = in_range(label, block["file"], span)
+            if lines is None:
+                continue
+            if not lines[span[0] - 1].strip() or not lines[span[1] - 1].strip():
+                warnings.append(f"{label}: starts or ends on a blank line")
+            anchor = block.get("anchor")
+            if anchor is None:
+                warnings.append(f"{label}: no anchor; run `commentary stamp`")
+            elif anchor != anchor_at(lines, span):
+                errors.append(f"{label}: anchor does not match the source; check lines, then run `commentary stamp`")
+        elif kind == "timeline":
+            for n, event in enumerate(as_list(block.get("events"))):
+                if not isinstance(event, dict) or event.get("lane") not in lanes:
+                    errors.append(f"{where}.events[{n}]: lane is not listed in lanes")
+        elif kind == "steps":
+            states = as_list(block.get("states"))
+            for t, track in enumerate(as_list(block.get("tracks"))):
+                steps = track.get("steps") if isinstance(track, dict) else None
+                if not isinstance(steps, list) or not steps:
+                    errors.append(f"{where}.tracks[{t}]: steps is missing or empty")
+                    continue
+                for s, step in enumerate(steps):
+                    state = step.get("state") if isinstance(step, dict) else None
+                    if state is not None and not (type(state) is int and 0 <= state < len(states)):
+                        errors.append(f"{where}.tracks[{t}].steps[{s}]: state is not an index into states")
+
+    for text in prose(doc):
+        for target in LINK.findall(text):
+            if target.startswith("#"):
+                if target[1:] not in ids:
+                    errors.append(f"link {target}: no chapter or entry has that id")
+                continue
+            code = CODE.match(target)
+            span = range_of([int(code[2]), int(code[3] or code[2])]) if code else None
+            if not span:
+                errors.append(f"link {target}: write it as code:KEY:LINE or code:KEY:FIRST-LAST")
+            else:
+                in_range(f"link {target}", code[1], span)
+    return errors, warnings
+
+
+def anchor_at(lines, span):
+    return {"first": lines[span[0] - 1].strip(), "last": lines[span[1] - 1].strip()}
+
+
+def stamp(doc, sources):
+    changed = 0
+    for where, block in entries(doc):
+        span, key = range_of(block.get("lines")), block.get("file")
+        lines = sources.lines(key) if key in sources.files else None
+        if not span or lines is None or span[1] > len(lines):
+            raise Failure(f"{where}: cannot stamp; run `commentary check` first")
+        anchor = anchor_at(lines, span)
+        if block.get("anchor") != anchor:
+            block["anchor"] = anchor
+            changed += 1
+    return changed
+
+
+def save(path, doc):
+    """Replace the file in one step, so a watching editor never reads half of it."""
+    path = Path(path).resolve()
+    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".commentary-")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            json.dump(doc, out, ensure_ascii=False, indent=2)
+            out.write("\n")
+        os.chmod(temporary, path.stat().st_mode & 0o777)
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
+
+
+# ---- commands ------------------------------------------------------------------------
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="commentary", description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name, text in (("check", "test a commentary against its source"),
+                       ("stamp", "record the source lines each entry starts and ends with")):
+        p = sub.add_parser(name, help=text)
+        p.add_argument("file")
+        p.add_argument("--root", help="repository root (default: found with git)")
+    args = parser.parse_args(argv)
+
+    doc = load(args.file)
+    sources = Sources(doc, repo_root(args.file, args.root))
+    if args.command == "stamp":
+        changed = stamp(doc, sources)
+        if changed:
+            save(args.file, doc)
+        print(f"stamped {changed} of {len(entries(doc))} entries")
+        return 0
+    errors, warnings = check(doc, sources)
+    for line in warnings:
+        print(f"warning: {line}")
+    for line in errors:
+        print(f"error: {line}")
+    print(f"{len(entries(doc))} entries, {len(errors)} errors, {len(warnings)} warnings")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Failure as e:
+        print(f"commentary: {e}", file=sys.stderr)
+        sys.exit(2)
