@@ -4,6 +4,11 @@ Read a commentary beside the code it explains, in the manner of John Lions' *Com
 UNIX*, inside the IDE. Claude Code writes the commentary and answers questions about it; the
 source stays in the normal editor, so navigation, search and debugging all work.
 
+![The commentary on the left, with one entry highlighted. The lines it explains are highlighted in the editor on the right.](docs/screenshot.png)
+
+The picture shows the plugin explaining its own code. To read that commentary, open this
+repository in the IDE and right-click `examples/commentary-itself.commentary.json`.
+
 | Part | What it is |
 |---|---|
 | `FORMAT.md`, `format/` | The commentary file: JSON, with nothing in it specific to an editor |
@@ -11,6 +16,7 @@ source stays in the normal editor, so navigation, search and debugging all work.
 | `bin/commentary` | Checks a file against its source (Python 3, no dependencies) |
 | `skill/` | Teaches Claude Code to write commentaries and use the plugin |
 | `intellij/` | The IntelliJ IDEA plugin, which is also the MCP server |
+| `examples/` | A commentary on this repository |
 
 ## Install
 

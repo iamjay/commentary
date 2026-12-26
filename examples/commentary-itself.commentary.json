@@ -1,0 +1,355 @@
+{
+  "format": "commentary/1",
+  "title": "A Commentary on Commentary",
+  "subtitle": "The IntelliJ plugin, explained by itself.",
+  "commit": "e207875",
+  "files": {
+    "PL": "intellij/src/main/kotlin/io/github/iamjay/commentary/Placement.kt",
+    "SM": "intellij/src/main/kotlin/io/github/iamjay/commentary/SourceMarks.kt",
+    "SV": "intellij/src/main/kotlin/io/github/iamjay/commentary/CommentaryService.kt",
+    "SR": "intellij/src/main/kotlin/io/github/iamjay/commentary/CommentaryServer.kt",
+    "MC": "intellij/src/main/kotlin/io/github/iamjay/commentary/Mcp.kt",
+    "JS": "web/commentary.js"
+  },
+  "lanes": [
+    {
+      "id": "reader",
+      "name": "Reader",
+      "description": "You, with a mouse and a keyboard."
+    },
+    {
+      "id": "page",
+      "name": "Page",
+      "description": "The book, drawn by a small web page inside the IDE."
+    },
+    {
+      "id": "plugin",
+      "name": "Plugin",
+      "description": "Kotlin code that owns the editor side."
+    }
+  ],
+  "parts": [
+    {
+      "title": "Part I. Background",
+      "chapters": [
+        {
+          "id": "idea",
+          "title": "1. The idea",
+          "blocks": [
+            {
+              "type": "text",
+              "markdown": "In 1977 John Lions printed the UNIX kernel in one book and explained it in a second, meant to lie open beside the first. This plugin does the same inside an IDE. The commentary is on the left, and the source on the right is your ordinary editor.\n\nThe commentary is a JSON file that holds prose and line numbers, but never the source. That leaves three problems, and each has a chapter:\n\n- Line numbers go out of date as soon as somebody edits the file. See [chapter 2](#finding).\n- The book moves the editor, and the editor moves the book. They must not chase each other. See [chapter 3](#loop).\n- Claude writes the book from outside the IDE, and needs to know what you are looking at. See [chapter 4](#claude)."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Part II. The code",
+      "chapters": [
+        {
+          "id": "finding",
+          "title": "2. Finding a passage again",
+          "blocks": [
+            {
+              "type": "text",
+              "markdown": "Each entry remembers its line numbers and an **anchor**: the first and last lines of its passage, as text. The numbers say where to look, and the anchor says whether we found it."
+            },
+            {
+              "type": "entry",
+              "id": "status",
+              "file": "PL",
+              "lines": [
+                3,
+                4
+              ],
+              "markdown": "An entry ends up in one of four states. *Moved* is harmless. *Stale* is the one that matters: the code has changed, so the prose may no longer be true.",
+              "anchor": {
+                "first": "/** Whether an entry's source is where the commentary says, as FORMAT.md defines it. */",
+                "last": "enum class Status(val id: String) { OK(\"ok\"), MOVED(\"moved\"), STALE(\"stale\"), MISSING(\"missing\") }"
+              }
+            },
+            {
+              "type": "entry",
+              "id": "matches",
+              "file": "PL",
+              "lines": [
+                16,
+                18
+              ],
+              "markdown": "A place matches when both ends agree. Spaces at the edges are ignored, so indenting a block does not lose it. The middle is not compared, so a small edit inside a passage leaves it in place.",
+              "anchor": {
+                "first": "fun matches(at: Lines) = at.first >= 1 && at.last <= source.size",
+                "last": "&& source[at.last - 1].trim().contentEquals(anchor.last)"
+              }
+            },
+            {
+              "type": "entry",
+              "id": "nearest",
+              "file": "PL",
+              "lines": [
+                20,
+                26
+              ],
+              "markdown": "Try the stated lines first. Failing that, step outwards, one line further each time, looking above and then below. The first match is therefore the **nearest** one.\n\nThat matters because anchors repeat. Many functions end in `}`, and overloads can start alike. The nearest match is the likeliest to be the same passage.",
+              "anchor": {
+                "first": "if (matches(said)) return Placement(said, Status.OK)",
+                "last": "}"
+              }
+            },
+            {
+              "type": "entry",
+              "id": "give-up",
+              "file": "PL",
+              "lines": [
+                27,
+                27
+              ],
+              "markdown": "Nothing matched, so say so. The entry keeps its old lines and the book marks it *source changed*. A wrong guess would be worse: you would read an explanation of the wrong code.",
+              "anchor": {
+                "first": "return Placement(said, Status.STALE)",
+                "last": "return Placement(said, Status.STALE)"
+              }
+            },
+            {
+              "type": "entry",
+              "id": "live",
+              "file": "SM",
+              "lines": [
+                107,
+                115
+              ],
+              "markdown": "The search runs when a file is opened or replaced. While you type, it isn't needed. Each entry has a highlighter in the document, and the IDE moves those along with the text. Asking where an entry is now means asking its highlighter.",
+              "anchor": {
+                "first": "/** Where the entry is now, after any edits. */",
+                "last": "}"
+              }
+            },
+            {
+              "type": "entry",
+              "id": "nearby-link",
+              "file": "SM",
+              "lines": [
+                119,
+                132
+              ],
+              "markdown": "Links in the prose have line numbers but no anchor. If the nearest entry has moved by five lines, the link is assumed to have moved by five too.",
+              "anchor": {
+                "first": "/** Where [lines] of the commentary's own version are now, judging by the nearest entry we could find. */",
+                "last": "}"
+              }
+            }
+          ]
+        },
+        {
+          "id": "loop",
+          "title": "3. Two followers, no chase",
+          "blocks": [
+            {
+              "type": "text",
+              "markdown": "Scrolling the book moves the editor. Moving the caret moves the book. Connect those two carelessly and one scroll starts an endless exchange."
+            },
+            {
+              "type": "timeline",
+              "title": "You scroll, and it stops there",
+              "events": [
+                {
+                  "lane": "reader",
+                  "markdown": "Scrolls the book to the next entry."
+                },
+                {
+                  "lane": "page",
+                  "markdown": "Sends `show`, naming the entry and its lines."
+                },
+                {
+                  "lane": "plugin",
+                  "markdown": "Tints the lines and scrolls the editor. The caret stays where you left it."
+                },
+                {
+                  "lane": "plugin",
+                  "markdown": "The caret has not moved, so nothing goes back to the page."
+                }
+              ]
+            },
+            {
+              "type": "entry",
+              "id": "quiet",
+              "file": "JS",
+              "lines": [
+                167,
+                174
+              ],
+              "markdown": "The page ignores scrolling for a quarter of a second after it scrolls itself. Otherwise it would take its own movement for yours.",
+              "anchor": {
+                "first": "// ---- moving ----------------------------------------------------------------------",
+                "last": "}"
+              }
+            },
+            {
+              "type": "entry",
+              "id": "pull",
+              "file": "JS",
+              "lines": [
+                218,
+                218
+              ],
+              "markdown": "The only line where scrolling moves the editor. It needs a real scroll, the *Follow* box, and an entry you were not already on.",
+              "anchor": {
+                "first": "if (pull && follow.checked && entry && entry !== current) { mark(entry); show(entry, false); }",
+                "last": "if (pull && follow.checked && entry && entry !== current) { mark(entry); show(entry, false); }"
+              }
+            },
+            {
+              "type": "entry",
+              "id": "moving",
+              "file": "SV",
+              "lines": [
+                212,
+                225
+              ],
+              "markdown": "When you click a line number the plugin does move the caret, so it raises `moving` first. The caret listener sees the flag and stays silent.",
+              "anchor": {
+                "first": "moving = true",
+                "last": "}"
+              }
+            },
+            {
+              "type": "entry",
+              "id": "late-caret",
+              "file": "SV",
+              "lines": [
+                249,
+                251
+              ],
+              "markdown": "A large file can finish loading after `moving` has been lowered, and its caret arrives late. If it lands on the first line of the entry we chose, it is ours. Without this check, a narrower entry starting on the same line would take over the book.",
+              "anchor": {
+                "first": "// An editor that loads slowly puts the caret on the entry we chose after `moving` has ended.",
+                "last": "entry?.let { if (marks.file(it.file) == editor.virtualFile && marks.placement(it).lines.first == line) return }"
+              }
+            },
+            {
+              "type": "entry",
+              "id": "precise",
+              "file": "SM",
+              "lines": [
+                134,
+                139
+              ],
+              "markdown": "Entries may overlap. When the caret is inside several, the shortest wins, because it says most precisely what that line is about.",
+              "anchor": {
+                "first": "/** The entry that says most precisely what [line] of [document] is about. */",
+                "last": ".minByOrNull { (_, lines) -> lines.size }?.first"
+              }
+            }
+          ]
+        },
+        {
+          "id": "claude",
+          "title": "4. Letting Claude in",
+          "blocks": [
+            {
+              "type": "text",
+              "markdown": "Claude Code runs outside the IDE and connects to it over MCP. The plugin is the server, and offers three tools: `open`, `goto` and `where`."
+            },
+            {
+              "type": "entry",
+              "id": "tools",
+              "file": "SR",
+              "lines": [
+                79,
+                82
+              ],
+              "markdown": "`where` is the one that makes conversation possible. It reports the entry you are reading and the text you have selected, so you can ask \"what does this do?\" and be understood.",
+              "anchor": {
+                "first": "Tool(\"where\", \"See what the user is reading\",",
+                "last": "emptyList(), readOnly = true, run = { where() })))"
+              }
+            },
+            {
+              "type": "entry",
+              "id": "token",
+              "file": "SR",
+              "lines": [
+                109,
+                125
+              ],
+              "markdown": "A server on your own machine is still a door, so every caller must show a token. The file is *created* private. Creating it first and restricting it afterwards would leave a moment when others could read it.",
+              "anchor": {
+                "first": "/** The key Claude Code must show. Made once and shared by every editor that serves commentaries. */",
+                "last": "}"
+              }
+            },
+            {
+              "type": "entry",
+              "id": "origin",
+              "file": "MC",
+              "lines": [
+                63,
+                69
+              ],
+              "markdown": "A web page you visit can also try to reach a local port. Browsers name the page in an `Origin` header, and anything that isn't local is refused.",
+              "anchor": {
+                "first": "/** Browsers send Origin, and a web page has no business here. Claude Code sends none. */",
+                "last": "}"
+              }
+            },
+            {
+              "type": "entry",
+              "id": "eras",
+              "file": "MC",
+              "lines": [
+                48,
+                57
+              ],
+              "markdown": "MCP dropped its opening handshake in July 2026. Newer requests carry their version with them, and that is how the two kinds are told apart. Neither kind needs the server to remember anything between requests.",
+              "anchor": {
+                "first": "val id = message.get(\"id\")",
+                "last": "}"
+              }
+            },
+            {
+              "type": "entry",
+              "id": "watch",
+              "file": "SV",
+              "lines": [
+                130,
+                146
+              ],
+              "markdown": "Claude may still be writing while you read. The file's time is checked every 700 ms, and a change is loaded without losing your place. A file that can't be read gives a warning, and the last good copy stays open.",
+              "anchor": {
+                "first": "/** Claude may be adding to the file while the user reads, so follow it. */",
+                "last": "}"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Part III. Test yourself",
+      "chapters": [
+        {
+          "id": "questions",
+          "title": "5. Questions",
+          "blocks": [
+            {
+              "type": "question",
+              "question": "You add a line in the middle of an entry while the IDE is closed. What state is the entry in when you return?",
+              "markdown": "*Stale*. The first line still matches, but the last is one line further down than the anchor expects. See [the match](code:PL:16-18)."
+            },
+            {
+              "type": "question",
+              "question": "You add the same line while the book is open. Why is the answer different?",
+              "markdown": "The entry's highlighter grows with the text, so the entry becomes *moved* and covers one line more. See [the live placement](code:SM:107-115)."
+            },
+            {
+              "type": "question",
+              "question": "Why does scrolling the book leave the caret alone?",
+              "markdown": "The caret is yours. You may be halfway through an edit. Only a click, a jump or one of the Next and Previous keys moves it. See [the choice](code:SV:216-218)."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
