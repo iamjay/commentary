@@ -65,3 +65,9 @@ A VS Code extension would load `web/` in a webview (`commentary.js` already spea
 `postMessage`), implement the messages listed at the top of that file, place entries as
 FORMAT.md describes, and serve the three MCP tools. The files, the script and most of the
 skill stay as they are.
+
+## Licence
+
+MIT; see [LICENSE](LICENSE). The page includes
+[markdown-it](https://github.com/markdown-it/markdown-it), also MIT, whose licence is in
+`web/vendor/markdown-it.LICENSE`.

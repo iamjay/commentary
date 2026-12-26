@@ -54,6 +54,7 @@ intellijPlatform {
 tasks.processResources {
    // The page is shared with other editors, so it lives outside this project.
    from("../web") { into("web") }
+   from("../LICENSE") { into("META-INF") }
 }
 
 tasks.runIde {
