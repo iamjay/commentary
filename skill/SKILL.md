@@ -9,7 +9,9 @@ You write a JSON file. A plugin in the user's editor shows it beside the source,
 lines each entry is about, and lets the user move between the two. The user keeps talking
 to you here while they read.
 
-The plugin is an MCP server named `commentary`, with the tools `open`, `goto` and `where`.
+The plugin is an MCP server with the tools `open`, `goto` and `where`. It is named `commentary`,
+or `commentary-vscode` for VS Code. When you have both, use the one for the editor the user
+mentions or already has a commentary open in (`where` on each tells you), and otherwise ask.
 A script checks files without the IDE. It is in this skill's repository, which you reach
 through a symbolic link:
 

@@ -2,7 +2,6 @@
   "format": "commentary/1",
   "title": "A Commentary on Commentary",
   "subtitle": "The IntelliJ plugin, explained by itself.",
-  "commit": "e207875",
   "files": {
     "PL": "intellij/src/main/kotlin/io/github/iamjay/commentary/Placement.kt",
     "SM": "intellij/src/main/kotlin/io/github/iamjay/commentary/SourceMarks.kt",
@@ -176,13 +175,13 @@
               "id": "quiet",
               "file": "JS",
               "lines": [
-                167,
-                174
+                230,
+                234
               ],
-              "markdown": "The page ignores scrolling for a quarter of a second after it scrolls itself. Otherwise it would take its own movement for yours.",
+              "markdown": "A browser reports scrolling whoever caused it, and a moment late. So the page [remembers where it was last put](code:JS:171-174), by us or by a change of layout, and ignores a report from that same place. Otherwise it would take its own movement for yours.",
               "anchor": {
-                "first": "// ---- moving ----------------------------------------------------------------------",
-                "last": "}"
+                "first": "addEventListener('scroll', () => {",
+                "last": "}, { passive: true });"
               }
             },
             {
@@ -190,8 +189,8 @@
               "id": "pull",
               "file": "JS",
               "lines": [
-                218,
-                218
+                222,
+                222
               ],
               "markdown": "The only line where scrolling moves the editor. It needs a real scroll, the *Follow* box, and an entry you were not already on.",
               "anchor": {

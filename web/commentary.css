@@ -9,7 +9,7 @@
 --l0:#7fcfa0;--l1:#8cb4ee;--l2:#e0b45a;--l3:#d59ada;--l4:#74c9d2;--l5:#eb9a8a}
 *{box-sizing:border-box}
 html{font-size:var(--size)}
-body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.56 var(--text)}
+body{margin:0;padding:0;background:var(--paper);color:var(--ink);font:1rem/1.56 var(--text)}
 #bar{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center;padding:6px 10px;
 background:var(--paper);border-bottom:1px solid var(--line);font:13px var(--ui)}
 #bar[hidden]{display:none}
@@ -35,7 +35,7 @@ h3{font-size:1.14rem;margin:28px 0 8px}
 p{margin:0 0 12px}
 ul,ol{padding-left:1.4em;margin:0 0 12px}
 a{color:var(--green)}
-code{font:.82em var(--mono);background:var(--grey);padding:1px 4px;border-radius:3px;overflow-wrap:anywhere}
+code{color:inherit;font:.82em var(--mono);background:var(--grey);padding:1px 4px;border-radius:3px;overflow-wrap:anywhere}
 pre{overflow-x:auto;background:var(--grey);padding:10px 12px;border-radius:4px}
 pre code{background:none;padding:0;overflow-wrap:normal}
 .scroll{overflow-x:auto;margin:12px 0 16px}

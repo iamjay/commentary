@@ -1,0 +1,74 @@
+{
+  "name": "commentary",
+  "displayName": "Commentary",
+  "description": "Read a commentary beside the code it explains, in the manner of Lions' Commentary on UNIX. Claude Code writes it and answers questions about it.",
+  "version": "0.3.0",
+  "publisher": "iamjay",
+  "author": "Pathompong Puengrostham",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "https://github.com/iamjay/commentary.git", "directory": "vscode" },
+  "engines": { "vscode": "^1.100.0" },
+  "categories": ["Education", "Other"],
+  "keywords": ["claude", "code reading", "documentation", "walkthrough", "mcp"],
+  "icon": "icons/commentary.png",
+  "main": "./src/extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "extensionKind": ["workspace"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [{ "id": "commentary", "title": "Commentary", "icon": "icons/commentary.svg" }]
+    },
+    "views": {
+      "commentary": [{ "id": "commentary.book", "name": "Book", "type": "webview", "icon": "icons/commentary.svg" }]
+    },
+    "commands": [
+      { "command": "commentary.open", "category": "Commentary", "title": "Open…", "icon": "$(folder-opened)" },
+      { "command": "commentary.openFile", "category": "Commentary", "title": "Open as Commentary", "icon": "$(book)" },
+      { "command": "commentary.previous", "category": "Commentary", "title": "Previous Entry", "icon": "$(arrow-up)", "enablement": "commentary.hasBook" },
+      { "command": "commentary.next", "category": "Commentary", "title": "Next Entry", "icon": "$(arrow-down)", "enablement": "commentary.hasBook" },
+      { "command": "commentary.back", "category": "Commentary", "title": "Back to Current Entry", "icon": "$(target)", "enablement": "commentary.hasBook" }
+    ],
+    "keybindings": [
+      { "command": "commentary.next", "key": "ctrl+alt+shift+]", "when": "commentary.hasBook" },
+      { "command": "commentary.previous", "key": "ctrl+alt+shift+[", "when": "commentary.hasBook" },
+      { "command": "commentary.back", "key": "ctrl+alt+shift+\\", "when": "commentary.hasBook" }
+    ],
+    "menus": {
+      "view/title": [
+        { "command": "commentary.previous", "when": "view == commentary.book", "group": "navigation@1" },
+        { "command": "commentary.next", "when": "view == commentary.book", "group": "navigation@2" },
+        { "command": "commentary.back", "when": "view == commentary.book", "group": "navigation@3" },
+        { "command": "commentary.open", "when": "view == commentary.book", "group": "1_open" }
+      ],
+      "explorer/context": [
+        { "command": "commentary.openFile", "when": "resourceFilename =~ /\\.commentary\\.json$/", "group": "navigation@50" }
+      ],
+      "editor/title": [
+        { "command": "commentary.openFile", "when": "resourceFilename =~ /\\.commentary\\.json$/", "group": "navigation" }
+      ],
+      "commandPalette": [
+        { "command": "commentary.openFile", "when": "resourceFilename =~ /\\.commentary\\.json$/" }
+      ]
+    }
+  },
+  "scripts": {
+    "shared": "node scripts/shared.js",
+    "check": "tsc -p .",
+    "test:unit": "node --test test/unit/*.test.js",
+    "test:ide": "npm run shared && node test/ide/run.js",
+    "test": "npm run check && npm run test:unit && npm run test:ide",
+    "vscode:prepublish": "npm run shared",
+    "package": "vsce package --no-dependencies"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "~1.100.0",
+    "@vscode/test-electron": "^4.0.0",
+    "@vscode/vsce": "^4.0.0",
+    "typescript": "^7.0.0"
+  }
+}

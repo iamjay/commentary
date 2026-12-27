@@ -1,0 +1,7 @@
+**
+!src/**
+!web/**
+!icons/**
+!package.json
+!README.md
+!LICENSE

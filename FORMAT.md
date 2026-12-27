@@ -105,7 +105,8 @@ An entry with no anchor is taken as **ok** when its lines exist, and **stale** o
 ## Talking to a running editor
 
 An editor that shows commentaries serves MCP (Model Context Protocol) over Streamable HTTP
-at `http://127.0.0.1:<port>/mcp`. The IntelliJ plugin uses port 41977. Every request needs
+at `http://127.0.0.1:<port>/mcp`. The IntelliJ plugin uses port 41977, and the VS Code extension
+41979. Every request needs
 `Authorization: Bearer <token>`, where the token is the content of `~/.commentary/token`.
 The first editor to start makes that file, readable only by the user, and others reuse it.
 

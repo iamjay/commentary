@@ -31,7 +31,9 @@
   md.renderer.rules.image = (tokens, i) => md.utils.escapeHtml(tokens[i].content);
 
   let doc = null, placements = {}, current = null, chapter = null, size = 16;
-  let quietUntil = 0;   // scrolling we caused ourselves must not move the editor
+  // Only the user's scrolling moves the editor. The browser reports ours too, and later, so we
+  // remember where the page was last put.
+  let left = 0, pending = 0;
 
   // ---- drawing ---------------------------------------------------------------------
   function el(tag, attributes = {}, ...children) {
@@ -143,7 +145,8 @@
     place();
     if (message.select) select(message.select);
     else if (keep) { if (reading) mark(byId(reading)); scrollTo(byId(keep.id), keep.top); noteReading(false); }
-    else { quiet(); scrollTo_(0); noteReading(false); }
+    else { scrollTo_(0); noteReading(false); }
+    settle();   // a shorter book may have moved it
   }
 
   function empty(message) {
@@ -165,11 +168,12 @@
   }
 
   // ---- moving ----------------------------------------------------------------------
-  const quiet = () => { quietUntil = performance.now() + 250; };
-  const scrollTo_ = y => window.scrollTo({ top: y, behavior: 'instant' });
+  const settle = () => { left = window.scrollY; clearTimeout(pending); pending = 0; };
+  const scrollTo_ = y => { window.scrollTo({ top: y, behavior: 'instant' }); settle(); };
+  // When text above changes height, the browser scrolls to keep the reader's place.
+  new ResizeObserver(settle).observe(book);
   function scrollTo(node, top) {
     if (!node) return;
-    quiet();
     scrollTo_(window.scrollY + node.getBoundingClientRect().top - top);
   }
   function topmost() {
@@ -223,9 +227,9 @@
     return node;
   }
 
-  let pending = 0;
   addEventListener('scroll', () => {
-    if (performance.now() < quietUntil || pending) return;
+    if (pending || Math.abs(window.scrollY - left) < 1) return;
+    left = NaN;
     pending = setTimeout(() => { pending = 0; noteReading(true); }, 70);
   }, { passive: true });
 
@@ -251,7 +255,7 @@
     }
     else if (/^https?:/i.test(href)) post({ type: 'external', url: href });
   });
-  chapters.onchange = () => chapters.value ? select(chapters.value) : (quiet(), mark(null), scrollTo_(0), noteReading(false));
+  chapters.onchange = () => chapters.value ? select(chapters.value) : (mark(null), scrollTo_(0), noteReading(false));
 
   function resize(to, tell) {
     size = Math.min(26, Math.max(11, to || 16));

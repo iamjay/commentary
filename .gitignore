@@ -3,3 +3,8 @@
 .kotlin/
 build/
 __pycache__/
+node_modules/
+.vscode-test/
+/vscode/web/
+/vscode/LICENSE
+*.vsix
